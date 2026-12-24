@@ -5,9 +5,9 @@ import Foundation
 enum Launch {
     static var screen: String? {
         #if DEBUG
-        UserDefaults.standard.string(forKey: "demo")
+        return UserDefaults.standard.string(forKey: "demo")
         #else
-        nil
+        return nil
         #endif
     }
 }
