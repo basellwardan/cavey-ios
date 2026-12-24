@@ -3,11 +3,13 @@ import Security
 
 /// Keeps the sign-in tokens in the iPhone's Keychain, on this device only.
 struct KeychainStore: SessionStore {
-    private let query: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "cavey.session",
-        kSecAttrAccount as String: "supabase",
-    ]
+    private var query: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "cavey.session",
+            kSecAttrAccount as String: "supabase",
+        ]
+    }
 
     func load() -> AuthSession? {
         var q = query
