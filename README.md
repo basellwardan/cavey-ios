@@ -18,7 +18,7 @@ Members never touch tables directly. The app calls database functions, and only 
 
 1. Run `supabase/schema.sql` in the SQL editor.
 2. In Authentication, Sign In / Providers: turn **Allow new users to sign up** off. Leave **Confirm email** on.
-3. Deploy `supabase/functions/create-member/index.ts` as an Edge Function named `create-member`, with the legacy JWT check off (the function checks the caller itself).
+3. Deploy `supabase/functions/create-member/index.ts` as an Edge Function named `create-member`. It checks for itself that the caller is an admin.
 4. Put the project URL and publishable key in `Backend.swift`.
 5. First admin: in Authentication, Users, add a user with the email `963900000000@phone.cavey.invalid` (your number) and a password, then run in the SQL editor: `select private.make_admin('963900000000');`
 
