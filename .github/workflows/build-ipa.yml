@@ -37,7 +37,7 @@ jobs:
           exit $(( CORE || DBS ))
 
   ipa:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -71,8 +71,8 @@ jobs:
           retention-days: 30
 
   screens:
-    runs-on: macos-15
-    timeout-minutes: 25
+    runs-on: macos-26-intel
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
       - name: Use Xcode 26 (Liquid Glass)
