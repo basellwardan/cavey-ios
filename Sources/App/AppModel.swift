@@ -45,8 +45,8 @@ final class AppModel {
 
     func open(_ stage: Stage) { self.stage = stage }
 
-    func signIn(phone: String, password: String) async throws {
-        try await api.signIn(phone: phone, password: password)
+    func signIn(_ login: Login, password: String) async throws {
+        try await api.signIn(login, password: password)
         try await enter()
     }
 

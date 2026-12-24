@@ -196,7 +196,7 @@ struct AccountSheet: View {
         VStack(spacing: 6) {
             Text(model.me?.fullName ?? "Cavey member")
                 .font(.system(size: 24, weight: .semibold))
-            Text(model.me.map { PhoneNumber.display($0.phone) } ?? "")
+            Text(model.me?.contact ?? "")
                 .font(.system(size: 16))
                 .foregroundStyle(Theme.secondary)
             Button {

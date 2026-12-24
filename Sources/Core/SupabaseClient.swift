@@ -10,7 +10,7 @@ enum CaveyError: Error, Equatable {
 
     var text: String {
         switch self {
-        case .wrongCredentials: "That phone number and password don't match."
+        case .wrongCredentials: "That login and password don't match."
         case .phoneTaken: "This number already has an account."
         case .weakPassword: "Choose a longer password, at least 8 characters."
         case .tooManyTries: "Too many tries. Wait a minute, then try again."
@@ -29,7 +29,7 @@ enum CaveyError: Error, Equatable {
 
 protocol CaveyAPI: Sendable {
     func hasSession() async -> Bool
-    func signIn(phone: String, password: String) async throws
+    func signIn(_ login: Login, password: String) async throws
     func signOut() async
     func status() async throws -> Member
     func sendSuggestion(_ body: String) async throws
@@ -73,16 +73,13 @@ actor SupabaseClient: CaveyAPI {
         session = store.load()
     }
 
-    /// Supabase's login name for a phone number. ".invalid" can never receive mail.
-    static func login(for phone: String) -> String { "\(phone)@phone.cavey.invalid" }
-
     // MARK: Account
 
     func hasSession() -> Bool { session != nil }
 
-    func signIn(phone: String, password: String) async throws {
+    func signIn(_ login: Login, password: String) async throws {
         let data = try await send("/auth/v1/token?grant_type=password",
-                                  body: ["email": Self.login(for: phone), "password": password])
+                                  body: ["email": login.name, "password": password])
         keep(try Self.session(from: data))
     }
 

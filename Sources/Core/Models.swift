@@ -49,10 +49,14 @@ struct Plan: Codable, Hashable, Sendable {
 
 struct Member: Codable, Hashable, Identifiable, Sendable {
     var id: UUID
-    var phone: String
+    var phone: String?
+    /// Only admins can have an email login. Members always have a phone number.
+    var email: String?
     var fullName: String
     var isAdmin: Bool
     var plans: [Plan]
+
+    var contact: String { phone.map(PhoneNumber.display) ?? email ?? "" }
 
     func plan(_ kind: PlanKind) -> Plan {
         plans.first { $0.kind == kind } ?? Plan(kind: kind, totalSeconds: 0, remainingSeconds: 0, running: false)

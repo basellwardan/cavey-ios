@@ -13,10 +13,12 @@ create type public.plan_kind as enum ('study', 'gaming');
 
 create table public.profiles (
   id          uuid primary key references auth.users (id) on delete cascade,
-  phone       text not null unique check (phone ~ '^[1-9][0-9]{7,14}$'),
+  phone       text unique check (phone ~ '^[1-9][0-9]{7,14}$'),
+  email       text unique,
   full_name   text not null check (char_length(full_name) between 1 and 80),
   is_admin    boolean not null default false,
-  created_at  timestamptz not null default now()
+  created_at  timestamptz not null default now(),
+  constraint profiles_login check (num_nonnulls(phone, email) = 1)
 );
 
 -- While a session runs, started_at is set and remaining_seconds is the balance
@@ -62,19 +64,21 @@ revoke all on schema private from public, anon, authenticated;
 
 -- ---------------------------------------------------------------- sign up
 
--- People sign in with a phone number. Supabase stores it as the login name
--- <digits>@phone.cavey.invalid (".invalid" can never receive mail).
+-- Members sign in with a phone number. Supabase stores it as the login name
+-- <digits>@phone.cavey.invalid (".invalid" can never receive mail). An account with
+-- an ordinary email can only be added in the Supabase dashboard, for an admin.
 create function private.handle_new_user() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_phone text := split_part(coalesce(new.email, ''), '@', 1);
+  v_email text := coalesce(new.email, '');
+  v_phone text := substring(v_email from '^([1-9][0-9]{7,14})@phone\.cavey\.invalid$');
   v_name  text := left(btrim(coalesce(new.raw_user_meta_data ->> 'full_name', '')), 80);
 begin
-  if coalesce(new.email, '') !~ '^[1-9][0-9]{7,14}@phone\.cavey\.invalid$' then
+  if v_email = '' or (v_phone is null and v_email like '%.invalid') then
     raise exception 'Cavey accounts need a phone number';
   end if;
-  insert into public.profiles (id, phone, full_name)
-  values (new.id, v_phone, coalesce(nullif(v_name, ''), 'Member'));
+  insert into public.profiles (id, phone, email, full_name)
+  values (new.id, v_phone, case when v_phone is null then v_email end, coalesce(nullif(v_name, ''), 'Member'));
   insert into public.plans (user_id, kind) values (new.id, 'study'), (new.id, 'gaming');
   return new;
 end $$;
@@ -114,7 +118,7 @@ $$;
 create function private.member_json(p_user uuid) returns json
 language sql stable security definer set search_path = '' as $$
   select json_build_object(
-    'id', u.id, 'phone', u.phone, 'full_name', u.full_name, 'is_admin', u.is_admin,
+    'id', u.id, 'phone', u.phone, 'email', u.email, 'full_name', u.full_name, 'is_admin', u.is_admin,
     'plans', private.plans_json(u.id))
   from public.profiles u where u.id = p_user
 $$;
@@ -200,9 +204,9 @@ begin
           select 1 from public.plans p where p.user_id = u.id
             and p.started_at is not null and private.live_seconds(p) > 0) as active
         from public.profiles u
-        where v_text = ''
+        where not u.is_admin and (v_text = ''
            or strpos(lower(u.full_name), v_text) > 0
-           or (v_digits <> '' and strpos(u.phone, v_digits) > 0)
+           or (v_digits <> '' and strpos(u.phone, v_digits) > 0))
         order by active desc, u.created_at desc
         limit 200) m), '[]'::json));
 end $$;
@@ -321,16 +325,18 @@ grant execute on function
 
 -- ---------------------------------------------------------------- first admin
 
--- Add the user under Authentication, Users first (see README), then run this in the
--- SQL editor with the full number, country code included and no plus sign:
---   select private.make_admin('963900000000');
-create function private.make_admin(p_phone text) returns text
+-- Add the user under Authentication, Users first, with an email and password. Then
+-- run this in the SQL editor with the same email (or a member's full phone number):
+--   select private.make_admin('desk@example.com');
+create function private.make_admin(p_login text) returns text
 language plpgsql security definer set search_path = '' as $$
 begin
-  update public.profiles set is_admin = true where phone = p_phone;
+  update public.profiles
+    set is_admin = true, full_name = case when full_name = 'Member' then 'Cavey admin' else full_name end
+    where phone = p_login or email = lower(btrim(p_login));
   if not found then
-    raise exception 'No Cavey account uses %', p_phone;
+    raise exception 'No Cavey account uses %', p_login;
   end if;
-  return p_phone || ' is now an admin';
+  return p_login || ' is now an admin';
 end $$;
 revoke execute on function private.make_admin(text) from public, anon, authenticated;

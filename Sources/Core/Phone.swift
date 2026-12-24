@@ -44,6 +44,27 @@ struct DialCountry: Identifiable, Hashable, Sendable {
     ]
 }
 
+/// What someone signs in with, in the form Supabase stores.
+enum Login: Equatable, Sendable {
+    case phone(String)
+    case email(String)
+
+    var name: String {
+        switch self {
+        // ".invalid" is a reserved ending that can never receive mail.
+        case .phone(let digits): "\(digits)@phone.cavey.invalid"
+        case .email(let address): address
+        }
+    }
+
+    static func email(typed: String) -> Login? {
+        let address = typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let parts = address.split(separator: "@", omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, parts[1].contains("."), !address.contains(" ") else { return nil }
+        return .email(address)
+    }
+}
+
 enum PhoneNumber {
     /// Turns whatever was typed into one canonical form (country code plus number,
     /// digits only), so 0944…, 944…, +963 944… and ٠٩٤٤… are all the same account.

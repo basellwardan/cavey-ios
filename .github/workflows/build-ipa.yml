@@ -37,13 +37,17 @@ jobs:
           exit $(( CORE || DBS ))
 
   ipa:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+      - name: Use Xcode 26 (Liquid Glass)
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
       - name: Generate Xcode project
         run: |
-          xcodebuild -version
           brew install --quiet xcodegen
           xcodegen generate
       - name: Archive (unsigned)
@@ -67,10 +71,15 @@ jobs:
           retention-days: 30
 
   screens:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
+      - name: Use Xcode 26 (Liquid Glass)
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
       - name: Boot the simulator while the app builds
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c '
@@ -92,7 +101,7 @@ jobs:
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
           xcrun simctl install "$UDID" build/sim/Build/Products/Debug-iphonesimulator/Cavey.app
           mkdir -p shots
-          for s in home login empty suggest soon account admin new member custom suggestions; do
+          for s in home login adminlogin empty suggest soon account admin new member custom suggestions; do
             xcrun simctl terminate "$UDID" app.cavey.lounge 2>/dev/null || true
             xcrun simctl launch "$UDID" app.cavey.lounge -demo "$s"
             sleep 5

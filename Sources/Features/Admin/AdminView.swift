@@ -147,13 +147,8 @@ private struct MemberRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(member.fullName).font(.system(size: 17, weight: .semibold)).lineLimit(1)
-                    if member.isAdmin {
-                        Text("Admin").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.gold)
-                    }
-                }
-                Text(PhoneNumber.display(member.phone))
+                Text(member.fullName).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                Text(member.contact)
                     .font(.system(size: 14))
                     .foregroundStyle(Theme.secondary)
                     .monospacedDigit()
@@ -211,7 +206,7 @@ struct MemberView: View {
             VStack(spacing: 14) {
                 VStack(spacing: 3) {
                     Text(current.fullName).font(.system(size: 26, weight: .semibold)).multilineTextAlignment(.center)
-                    Text(PhoneNumber.display(current.phone))
+                    Text(current.contact)
                         .font(.system(size: 16))
                         .foregroundStyle(Theme.secondary)
                         .monospacedDigit()
@@ -565,7 +560,7 @@ struct AdminAccountView: View {
             VStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(model.me?.fullName ?? "Admin").font(.system(size: 20, weight: .semibold))
-                    Text(model.me.map { PhoneNumber.display($0.phone) } ?? "")
+                    Text(model.me?.contact ?? "")
                         .font(.system(size: 16))
                         .foregroundStyle(Theme.secondary)
                 }

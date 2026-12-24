@@ -1,4 +1,5 @@
 // Runs schema.sql on an in-process Postgres with a stand-in for Supabase's auth schema.
+// CAVEY_UPGRADE_FROM=<old schema.sql> tests an old database plus supabase/updates instead.
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { readFile } from 'node:fs/promises';
@@ -40,7 +41,13 @@ before(async () => {
     create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid);
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`);
-  await db.exec(await readFile(new URL('../schema.sql', import.meta.url), 'utf8'));
+  const old = process.env.CAVEY_UPGRADE_FROM;
+  if (old) {
+    await db.exec(await readFile(old, 'utf8'));
+    await db.exec(await readFile(new URL('../updates/001-admin-email.sql', import.meta.url), 'utf8'));
+  } else {
+    await db.exec(await readFile(new URL('../schema.sql', import.meta.url), 'utf8'));
+  }
   await signUp(ids.admin, phone.admin, 'Desk');
   await signUp(ids.sam, phone.sam, '  Sam  ');
   await signUp(ids.lina, phone.lina, 'Lina');
@@ -52,8 +59,22 @@ test('sign up creates a member with two empty plans and never an admin', async (
   assert.equal(me.full_name, 'Sam'); assert.equal(me.phone, phone.sam); assert.equal(me.is_admin, false);
   assert.deepEqual(me.plans.map(p => [p.kind, p.remaining_seconds, p.running]), [['study', 0, false], ['gaming', 0, false]]);
 });
-test('ordinary emails cannot register', async () => {
-  await assert.rejects(signUp(crypto.randomUUID(), 'someone@gmail.com', 'X'), /phone number/);
+test('malformed phone logins cannot register', async () => {
+  for (const bad of ['0944@phone.cavey.invalid', 'abc@phone.cavey.invalid', '963944123456@other.invalid'])
+    await assert.rejects(signUp(crypto.randomUUID(), bad, 'X'), /phone number/, bad);
+});
+test('an email account is an ordinary member until it is made an admin', async () => {
+  ids.boss = crypto.randomUUID();
+  await signUp(ids.boss, 'boss@example.com', '');
+  let me = await as('boss', 'select public.my_status() r');
+  assert.deepEqual([me.phone, me.email, me.is_admin, me.full_name], [null, 'boss@example.com', false, 'Member']);
+  await assert.rejects(as('boss', 'select public.admin_members() r'));
+  await db.query('select private.make_admin($1)', [' Boss@Example.com ']);
+  me = await as('boss', 'select public.my_status() r');
+  assert.deepEqual([me.is_admin, me.full_name], [true, 'Cavey admin']);
+  const list = await as('boss', 'select public.admin_members() r');
+  assert.ok(list.members.every(m => !m.is_admin)); assert.equal(list.total, 2); assert.equal(list.members.length, 2);
+  await assert.rejects(db.query('select private.make_admin($1)', ['nobody@example.com']), /No Cavey account/);
 });
 test('a phone number registers once', async () => {
   await assert.rejects(signUp(crypto.randomUUID(), phone.sam, 'Copy'));

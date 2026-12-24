@@ -22,6 +22,19 @@ final class PhoneTests: XCTestCase {
         }
     }
 
+    func testAdminEmailIsTidiedAndChecked() {
+        XCTAssertEqual(Login.email(typed: " Desk@Example.com ")?.name, "desk@example.com")
+        for bad in ["", "desk", "@x.com", "desk@", "desk@x", "a b@x.com", "a@b@c.com"] { XCTAssertNil(Login.email(typed: bad), bad) }
+        XCTAssertEqual(Login.phone("963944123456").name, "963944123456@phone.cavey.invalid")
+    }
+
+    func testAdminWithAnEmailHasNoPhone() throws {
+        let json = #"{"id":"8b1f4d0e-6f0b-4d5e-9b67-0d7c1c8f3a11","phone":null,"email":"desk@example.com","full_name":"Desk","is_admin":true,"plans":[]}"#
+        let admin = try SupabaseClient.decoder.decode(Member.self, from: Data(json.utf8))
+        XCTAssertEqual(admin.contact, "desk@example.com")
+        XCTAssertTrue(admin.isAdmin)
+    }
+
     func testDisplay() {
         XCTAssertEqual(PhoneNumber.display("963944123456"), "+963 944 123 456")
         XCTAssertEqual(PhoneNumber.display("12025550143"), "+1 202 555 0143")
@@ -108,7 +121,7 @@ final class ClientTests: XCTestCase {
         let server = FakeServer([("grant_type=password", 200, tokens), ("rpc/my_status", 200, me)])
         let store = MemoryStore()
         let api = client(server, store)
-        try await api.signIn(phone: "963944123456", password: "secret-pass")
+        try await api.signIn(.phone("963944123456"), password: "secret-pass")
         XCTAssertEqual(store.value?.accessToken, "A2")
         let member = try await api.status()
         XCTAssertEqual(member.fullName, "Sam")

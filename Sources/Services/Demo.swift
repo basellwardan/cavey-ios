@@ -35,7 +35,7 @@ actor DemoAPI: CaveyAPI {
             member("Example Guest", "963900000005", study: (60, 12, false), gaming: (0, 0, false)),
         ]
         switch screen {
-        case "intro", "login": signedInAs = nil
+        case "intro", "login", "adminlogin": signedInAs = nil
         case "admin", "new", "member", "custom", "suggestions": signedInAs = 1
         case "empty": signedInAs = 3
         default: signedInAs = 0
@@ -48,8 +48,8 @@ actor DemoAPI: CaveyAPI {
     }
 
     func hasSession() -> Bool { signedInAs != nil }
-    func signIn(phone: String, password: String) throws {
-        guard let i = people.firstIndex(where: { $0.phone == phone }) else { throw CaveyError.wrongCredentials }
+    func signIn(_ login: Login, password: String) throws {
+        guard let i = people.firstIndex(where: { $0.phone.map { Login.phone($0) } == login }) else { throw CaveyError.wrongCredentials }
         signedInAs = i
     }
     func signOut() { signedInAs = nil }
@@ -59,7 +59,7 @@ actor DemoAPI: CaveyAPI {
     }
     func sendSuggestion(_ body: String) {}
     func members(search: String) -> MemberPage {
-        let found = people.filter { search.isEmpty || $0.fullName.localizedCaseInsensitiveContains(search) || $0.phone.contains(search) }
+        let found = people.filter { !$0.isAdmin }.filter { search.isEmpty || $0.fullName.localizedCaseInsensitiveContains(search) || ($0.phone ?? "").contains(search) }
         return MemberPage(total: people.count - 1, studying: 1, gaming: 1, members: found)
     }
     func createMember(name: String, phone: String, password: String) throws -> MemberDetail {
