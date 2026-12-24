@@ -321,8 +321,8 @@ grant execute on function
 
 -- ---------------------------------------------------------------- first admin
 
--- Create the account in the app first, then run this in the SQL editor with the
--- full number, country code included and no plus sign:
+-- Add the user under Authentication, Users first (see README), then run this in the
+-- SQL editor with the full number, country code included and no plus sign:
 --   select private.make_admin('963900000000');
 create function private.make_admin(p_phone text) returns text
 language plpgsql security definer set search_path = '' as $$

@@ -122,9 +122,22 @@ final class ClientTests: XCTestCase {
         XCTAssertEqual(auth1, "Bearer A2")
     }
 
-    func testSignUpWithoutTokensIsReportedAsClosed() async {
-        let server = FakeServer([("signup", 200, #"{"id":"x","confirmation_sent_at":"now"}"#)])
-        await assertThrows(.signUpClosed) { try await self.client(server, MemoryStore()).signUp(name: "S", phone: "9", password: "p") }
+    func testAdminCreatesAMemberThroughTheServerFunction() async throws {
+        let detail = #"{"member":\#(me),"entries":[]}"#
+        let server = FakeServer([("functions/v1/create-member", 201, #"{"id":"8b1f4d0e-6f0b-4d5e-9b67-0d7c1c8f3a11"}"#),
+                                 ("admin_member", 200, detail)])
+        let made = try await client(server, MemoryStore(live)).createMember(name: "Sam", phone: "963944123456", password: "long-enough")
+        XCTAssertEqual(made.member.fullName, "Sam")
+        let body = await server.json(0), token = await server.header(0, "Authorization")
+        XCTAssertEqual(body as? [String: String], ["full_name": "Sam", "phone": "963944123456", "password": "long-enough"])
+        XCTAssertEqual(token, "Bearer A1")
+    }
+
+    func testTakenNumberIsExplained() async {
+        let server = FakeServer([("create-member", 422, #"{"code":"email_exists","message":"x"}"#)])
+        await assertThrows(.phoneTaken) {
+            _ = try await self.client(server, MemoryStore(self.live)).createMember(name: "S", phone: "963944123456", password: "long-enough")
+        }
     }
 
     func testExpiredTokenIsRefreshedOnceForParallelCalls() async throws {

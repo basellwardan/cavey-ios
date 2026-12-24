@@ -50,11 +50,6 @@ final class AppModel {
         try await enter()
     }
 
-    func signUp(name: String, phone: String, password: String) async throws {
-        try await api.signUp(name: name, phone: phone, password: password)
-        try await enter()
-    }
-
     func signOut() async {
         await api.signOut()
         leave(because: nil)

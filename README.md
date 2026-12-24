@@ -9,16 +9,18 @@ Native SwiftUI with Apple's Liquid Glass. Requires iOS 26 or later.
 - `Sources/Core`: phone numbers, time, and the Supabase client. No UI, tested with `swift test`.
 - `Sources/Features`: opening animation, sign-in, home, admin dashboard.
 - `supabase/schema.sql`: the whole database. Paste it into the Supabase SQL editor once.
+- `supabase/functions/create-member`: creates logins. Only an admin can call it.
 - `Sources/Core/Backend.swift`: the Supabase project URL and publishable key.
 
-Members never touch tables directly. The app calls database functions, and only accounts marked as admin can change hours.
+Members never touch tables directly. The app calls database functions, and only accounts marked as admin can create members or change hours. Members cannot create their own account.
 
 ## Supabase setup
 
 1. Run `supabase/schema.sql` in the SQL editor.
-2. In Authentication, Sign In / Providers, Email: keep Email on and turn **Confirm email** off. Members sign in with a phone number, so there is no inbox to confirm.
-3. Put the project URL and publishable key in `Backend.swift`.
-4. Create the first account in the app, then make it an admin in the SQL editor: `select private.make_admin('963900000000');`
+2. In Authentication, Sign In / Providers: turn **Allow new users to sign up** off. Leave **Confirm email** on.
+3. Deploy `supabase/functions/create-member/index.ts` as an Edge Function named `create-member`, with the legacy JWT check off (the function checks the caller itself).
+4. Put the project URL and publishable key in `Backend.swift`.
+5. First admin: in Authentication, Users, add a user with the email `963900000000@phone.cavey.invalid` (your number) and a password, then run in the SQL editor: `select private.make_admin('963900000000');`
 
 ## Build
 

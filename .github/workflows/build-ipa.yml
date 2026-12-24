@@ -24,7 +24,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - name: Core and database tests, side by side
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Core and server tests, side by side
         run: |
           set +e
           (cd supabase && npm ci --silent --no-audit --no-fund && npm test) > db.log 2>&1 & DB=$!
@@ -89,7 +92,7 @@ jobs:
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
           xcrun simctl install "$UDID" build/sim/Build/Products/Debug-iphonesimulator/Cavey.app
           mkdir -p shots
-          for s in home login signup empty suggest soon account admin member custom suggestions; do
+          for s in home login empty suggest soon account admin new member custom suggestions; do
             xcrun simctl terminate "$UDID" app.cavey.lounge 2>/dev/null || true
             xcrun simctl launch "$UDID" app.cavey.lounge -demo "$s"
             sleep 5

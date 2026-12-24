@@ -43,6 +43,7 @@ struct MembersView: View {
     @State private var search = ""
     @State private var problem: String?
     @State private var path: [Member] = []
+    @State private var adding = Launch.screen == "new"
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -61,7 +62,7 @@ struct MembersView: View {
                         ContentUnavailableView(
                             search.isEmpty ? "No members yet" : "No match",
                             systemImage: "person.crop.circle.badge.questionmark",
-                            description: Text(search.isEmpty ? "People appear here when they create an account in the app."
+                            description: Text(search.isEmpty ? "Tap + to create the first account."
                                                              : "Try a different name or phone number."))
                             .padding(.top, 40)
                     } else if page == nil, problem == nil {
@@ -77,6 +78,13 @@ struct MembersView: View {
                 ToolbarItem(placement: .principal) {
                     Image("Logo").resizable().scaledToFit().frame(width: 92).accessibilityLabel("Cavey")
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("New member", systemImage: "plus") { adding = true }
+                }
+            }
+            .sheet(isPresented: $adding) {
+                // Straight to the new member, ready for hours to be added.
+                NewMemberSheet { path = [$0] }
             }
             .searchable(text: $search, prompt: "Name or phone number")
             .navigationDestination(for: Member.self) { MemberView(member: $0) }

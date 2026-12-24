@@ -5,16 +5,15 @@ import FoundationNetworking
 
 enum CaveyError: Error, Equatable {
     case wrongCredentials, phoneTaken, weakPassword, tooManyTries
-    case signUpClosed, signedOut, notAdmin, offline, notConfigured
+    case signedOut, notAdmin, offline, notConfigured
     case message(String)
 
     var text: String {
         switch self {
         case .wrongCredentials: "That phone number and password don't match."
-        case .phoneTaken: "This number already has an account. Sign in instead."
+        case .phoneTaken: "This number already has an account."
         case .weakPassword: "Choose a longer password, at least 8 characters."
         case .tooManyTries: "Too many tries. Wait a minute, then try again."
-        case .signUpClosed: "New accounts can't be created right now. Ask at the desk."
         case .signedOut: "You've been signed out. Sign in again."
         case .notAdmin: "Only an admin can do this."
         case .offline: "Can't reach Cavey. Check your internet connection."
@@ -31,11 +30,11 @@ enum CaveyError: Error, Equatable {
 protocol CaveyAPI: Sendable {
     func hasSession() async -> Bool
     func signIn(phone: String, password: String) async throws
-    func signUp(name: String, phone: String, password: String) async throws
     func signOut() async
     func status() async throws -> Member
     func sendSuggestion(_ body: String) async throws
     func members(search: String) async throws -> MemberPage
+    func createMember(name: String, phone: String, password: String) async throws -> MemberDetail
     func member(_ id: UUID) async throws -> MemberDetail
     func addTime(_ id: UUID, kind: PlanKind, minutes: Int) async throws -> MemberDetail
     func setSession(_ id: UUID, kind: PlanKind, running: Bool) async throws -> MemberDetail
@@ -87,15 +86,6 @@ actor SupabaseClient: CaveyAPI {
         keep(try Self.session(from: data))
     }
 
-    func signUp(name: String, phone: String, password: String) async throws {
-        let data = try await send("/auth/v1/signup",
-                                  body: ["email": Self.login(for: phone), "password": password,
-                                         "data": ["full_name": name]])
-        // No tokens in the answer means the project still waits for an email confirmation.
-        guard let new = try? Self.session(from: data) else { throw CaveyError.signUpClosed }
-        keep(new)
-    }
-
     func signOut() async {
         if let token = session?.accessToken {
             _ = try? await send("/auth/v1/logout?scope=local", body: [:], token: token)
@@ -106,8 +96,17 @@ actor SupabaseClient: CaveyAPI {
     // MARK: Database functions
 
     func status() async throws -> Member { try await rpc("my_status") }
-    func sendSuggestion(_ body: String) async throws { _ = try await call("send_suggestion", ["p_body": body]) }
+    func sendSuggestion(_ body: String) async throws { _ = try await call("/rest/v1/rpc/send_suggestion", ["p_body": body]) }
     func members(search: String) async throws -> MemberPage { try await rpc("admin_members", ["p_search": search]) }
+
+    /// Goes through the create-member server function, the only place allowed to make logins.
+    func createMember(name: String, phone: String, password: String) async throws -> MemberDetail {
+        struct Created: Decodable { var id: UUID }
+        let data = try await call("/functions/v1/create-member",
+                                  ["full_name": name, "phone": phone, "password": password])
+        return try await member(try Self.read(Created.self, from: data).id)
+    }
+
     func member(_ id: UUID) async throws -> MemberDetail { try await rpc("admin_member", ["p_user": id.uuidString]) }
 
     func addTime(_ id: UUID, kind: PlanKind, minutes: Int) async throws -> MemberDetail {
@@ -119,7 +118,7 @@ actor SupabaseClient: CaveyAPI {
     }
 
     func resetPassword(_ id: UUID, to password: String) async throws {
-        _ = try await call("admin_reset_password", ["p_user": id.uuidString, "p_password": password])
+        _ = try await call("/rest/v1/rpc/admin_reset_password", ["p_user": id.uuidString, "p_password": password])
     }
 
     func suggestions() async throws -> [Suggestion] { try await rpc("admin_suggestions") }
@@ -134,24 +133,27 @@ actor SupabaseClient: CaveyAPI {
     }()
 
     private func rpc<T: Decodable>(_ name: String, _ args: [String: Any] = [:]) async throws -> T {
-        let data = try await call(name, args)
+        try Self.read(T.self, from: try await call("/rest/v1/rpc/\(name)", args))
+    }
+
+    private static func read<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
         do {
-            return try Self.decoder.decode(T.self, from: data)
+            return try decoder.decode(type, from: data)
         } catch {
             throw CaveyError.message("Cavey sent an answer this app can't read. Update the app.")
         }
     }
 
-    private func call(_ name: String, _ args: [String: Any]) async throws -> Data {
+    private func call(_ path: String, _ args: [String: Any]) async throws -> Data {
         // Encoded up front so nothing non-Sendable crosses an await.
         let body = try JSONSerialization.data(withJSONObject: args)
         let token = try await freshToken()
         do {
-            return try await send("/rest/v1/rpc/\(name)", data: body, token: token)
+            return try await send(path, data: body, token: token)
         } catch CaveyError.signedOut {
             // The token was revoked or expired early: renew it once, then retry.
             let renewed = try await renew(replacing: token)
-            return try await send("/rest/v1/rpc/\(name)", data: body, token: renewed)
+            return try await send(path, data: body, token: renewed)
         }
     }
 
@@ -233,8 +235,6 @@ actor SupabaseClient: CaveyAPI {
         case "invalid_credentials": return .wrongCredentials
         case "user_already_exists", "email_exists": return .phoneTaken
         case "weak_password": return .weakPassword
-        case "signup_disabled", "email_provider_disabled", "email_address_invalid", "email_not_confirmed":
-            return .signUpClosed
         case "42501": return .notAdmin
         // Raised on purpose by schema.sql, written to be shown to people.
         case "22023", "54000", "P0002": return .message(text ?? "That didn't work.")

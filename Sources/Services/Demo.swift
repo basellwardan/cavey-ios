@@ -35,8 +35,8 @@ actor DemoAPI: CaveyAPI {
             member("Example Guest", "963900000005", study: (60, 12, false), gaming: (0, 0, false)),
         ]
         switch screen {
-        case "intro", "login", "signup": signedInAs = nil
-        case "admin", "member", "custom", "suggestions": signedInAs = 1
+        case "intro", "login": signedInAs = nil
+        case "admin", "new", "member", "custom", "suggestions": signedInAs = 1
         case "empty": signedInAs = 3
         default: signedInAs = 0
         }
@@ -52,7 +52,6 @@ actor DemoAPI: CaveyAPI {
         guard let i = people.firstIndex(where: { $0.phone == phone }) else { throw CaveyError.wrongCredentials }
         signedInAs = i
     }
-    func signUp(name: String, phone: String, password: String) { signedInAs = 0 }
     func signOut() { signedInAs = nil }
     func status() throws -> Member {
         guard let signedInAs else { throw CaveyError.signedOut }
@@ -62,6 +61,13 @@ actor DemoAPI: CaveyAPI {
     func members(search: String) -> MemberPage {
         let found = people.filter { search.isEmpty || $0.fullName.localizedCaseInsensitiveContains(search) || $0.phone.contains(search) }
         return MemberPage(total: people.count - 1, studying: 1, gaming: 1, members: found)
+    }
+    func createMember(name: String, phone: String, password: String) throws -> MemberDetail {
+        guard !people.contains(where: { $0.phone == phone }) else { throw CaveyError.phoneTaken }
+        let new = Member(id: UUID(), phone: phone, fullName: name, isAdmin: false,
+                         plans: PlanKind.allCases.map { Plan(kind: $0, totalSeconds: 0, remainingSeconds: 0, running: false) })
+        people.append(new)
+        return try member(new.id)
     }
     func member(_ id: UUID) throws -> MemberDetail {
         guard let person = people.first(where: { $0.id == id }) else { throw CaveyError.message("Member not found") }
