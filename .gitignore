@@ -1,0 +1,10 @@
+*.xcodeproj/
+build/
+dist/
+.build/
+DerivedData/
+node_modules/
+Config/Info.plist
+.DS_Store
+xcuserdata/
+.env*

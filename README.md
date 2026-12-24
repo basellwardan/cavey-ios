@@ -1,0 +1,25 @@
+# Cavey
+
+The iPhone app for the Cavey study zone and gaming lounge. Members see how much study and gaming time they have left. Admins add hours and start or stop the clock.
+
+Native SwiftUI with Apple's Liquid Glass. Requires iOS 26 or later.
+
+## How it fits together
+
+- `Sources/Core`: phone numbers, time, and the Supabase client. No UI, tested with `swift test`.
+- `Sources/Features`: opening animation, sign-in, home, admin dashboard.
+- `supabase/schema.sql`: the whole database. Paste it into the Supabase SQL editor once.
+- `Sources/Core/Backend.swift`: the Supabase project URL and publishable key.
+
+Members never touch tables directly. The app calls database functions, and only accounts marked as admin can change hours.
+
+## Supabase setup
+
+1. Run `supabase/schema.sql` in the SQL editor.
+2. In Authentication, Sign In / Providers, Email: keep Email on and turn **Confirm email** off. Members sign in with a phone number, so there is no inbox to confirm.
+3. Put the project URL and publishable key in `Backend.swift`.
+4. Create the first account in the app, then make it an admin in the SQL editor: `select private.make_admin('963900000000');`
+
+## Build
+
+Every push to `main` builds the unsigned `Cavey.ipa` on GitHub Actions (the **Cavey-ipa** artifact), runs the tests, and takes screenshots. Install the IPA with [Sideloadly](https://sideloadly.io) using your Apple ID. With a free Apple ID it has to be re-signed every 7 days.

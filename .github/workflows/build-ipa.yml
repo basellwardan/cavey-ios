@@ -1,0 +1,110 @@
+name: Build Cavey
+
+# Three independent jobs that run at the same time:
+#   logic    core Swift tests and database tests (Linux, about a minute)
+#   ipa      the unsigned iPhone app
+#   screens  simulator screenshots and a recording of the opening animation
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  logic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Core and database tests, side by side
+        run: |
+          set +e
+          (cd supabase && npm ci --silent --no-audit --no-fund && npm test) > db.log 2>&1 & DB=$!
+          swift test 2>&1 | tail -60; CORE=${PIPESTATUS[0]}
+          wait $DB; DBS=$?
+          tail -30 db.log
+          exit $(( CORE || DBS ))
+
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Generate Xcode project
+        run: |
+          xcodebuild -version
+          brew install --quiet xcodegen
+          xcodegen generate
+      - name: Archive (unsigned)
+        run: |
+          xcodebuild archive \
+            -project Cavey.xcodeproj -scheme Cavey -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath build/Cavey.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            -quiet
+      - name: Package IPA
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/Cavey.xcarchive/Products/Applications/Cavey.app dist/Payload/
+          cd dist && zip -qry Cavey.ipa Payload && rm -rf Payload
+          ls -lh Cavey.ipa
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Cavey-ipa
+          path: dist/Cavey.ipa
+          retention-days: 30
+
+  screens:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Boot the simulator while the app builds
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)["devices"]
+          c = sorted([(rt, x) for rt, xs in d.items() if "iOS" in rt for x in xs if x["name"].startswith("iPhone")], key=lambda t: t[0])
+          pro = [x for _, x in c if "Pro" in x["name"] and "Max" not in x["name"]]
+          print((pro or [x for _, x in c])[-1]["udid"])
+          ')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          brew install --quiet xcodegen
+          xcodegen generate
+          xcodebuild build -project Cavey.xcodeproj -scheme Cavey -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build/sim -quiet
+          xcrun simctl bootstatus "$UDID" -b
+      - name: Screenshots and opening animation
+        run: |
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          xcrun simctl install "$UDID" build/sim/Build/Products/Debug-iphonesimulator/Cavey.app
+          mkdir -p shots
+          for s in home login signup empty suggest soon account admin member custom suggestions; do
+            xcrun simctl terminate "$UDID" app.cavey.lounge 2>/dev/null || true
+            xcrun simctl launch "$UDID" app.cavey.lounge -demo "$s"
+            sleep 5
+            xcrun simctl io "$UDID" screenshot "shots/$s.png"
+          done
+          xcrun simctl terminate "$UDID" app.cavey.lounge || true
+          xcrun simctl io "$UDID" recordVideo --codec h264 --force shots/intro.mov & REC=$!
+          sleep 3
+          xcrun simctl launch "$UDID" app.cavey.lounge -demo intro
+          sleep 6
+          kill -INT $REC; wait $REC || true
+          ls -lh shots
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: screens
+          path: shots
+          retention-days: 14
