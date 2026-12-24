@@ -43,7 +43,8 @@ struct ArcSlider: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { finish() }
         .onAppear {
-            if !reduceMotion {
+            // Touch tests wait for the app to be still, so they run without the shimmer.
+            if !reduceMotion, Launch.screen != "touch" {
                 withAnimation(.linear(duration: 2.6).delay(1).repeatForever(autoreverses: false)) { shimmer = true }
             }
             if Launch.screen == "soon" { (angle, arrived) = (ArcTrack.sweep, true) }
@@ -98,7 +99,7 @@ struct ArcSlider: View {
             arrived = true
         }
         Task {
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(Launch.screen == "touch" ? 8 : 2))
             withAnimation(.smooth(duration: 0.4)) { arrived = false }
             goBack()
         }
@@ -129,6 +130,7 @@ private struct ArcShape: Shape {
 }
 
 /// Animatable, so when it springs back it follows the curve instead of cutting across it.
+/// Solid like the reference, and not glass: iOS draws glass far too large once it is rotated.
 private struct ArcHandle: View, Animatable {
     var angle: Double
     let track: ArcTrack
@@ -142,17 +144,20 @@ private struct ArcHandle: View, Animatable {
     var body: some View {
         let point = track.point(at: angle)
         ZStack {
+            Capsule().fill(Color(red: 0.40, green: 0.28, blue: 0.15)).offset(x: 2.5, y: 2)
             Capsule()
-                .fill(LinearGradient(colors: [Color(red: 0.93, green: 0.79, blue: 0.58), Color(red: 0.66, green: 0.49, blue: 0.29)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.86))
+                .fill(LinearGradient(colors: [Color(red: 0.91, green: 0.79, blue: 0.62), Color(red: 0.72, green: 0.56, blue: 0.38)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
             Capsule()
-                .strokeBorder(LinearGradient(colors: [.black.opacity(0.22), .white.opacity(0.35)],
+                .strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.08)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
+            Capsule()
+                .strokeBorder(LinearGradient(colors: [.black.opacity(0.20), .white.opacity(0.30)],
                                              startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
                 .padding(5)
             Capsule().fill(Theme.ink.opacity(0.55)).frame(width: 1.5, height: 9)
         }
         .frame(width: 34, height: 58)
-        .glassEffect(.regular.tint(Theme.gold.opacity(0.35)).interactive(), in: .capsule)
         .scaleEffect(pressed ? 1.08 : 1)
         .animation(.spring(duration: 0.25), value: pressed)
         .shadow(color: .black.opacity(0.45), radius: 10, x: 2, y: 8)

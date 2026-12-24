@@ -9,9 +9,10 @@ enum Theme {
 
     static let backdrop = LinearGradient(stops: [
         .init(color: Color(red: 24 / 255, green: 14 / 255, blue: 7 / 255), location: 0),
-        .init(color: Color(red: 52 / 255, green: 32 / 255, blue: 12 / 255), location: 0.30),
-        .init(color: Color(red: 74 / 255, green: 48 / 255, blue: 17 / 255), location: 0.62),
-        .init(color: Color(red: 96 / 255, green: 66 / 255, blue: 25 / 255), location: 1),
+        .init(color: Color(red: 42 / 255, green: 25 / 255, blue: 11 / 255), location: 0.28),
+        .init(color: Color(red: 74 / 255, green: 48 / 255, blue: 17 / 255), location: 0.60),
+        .init(color: Color(red: 95 / 255, green: 63 / 255, blue: 20 / 255), location: 0.80),
+        .init(color: Color(red: 75 / 255, green: 49 / 255, blue: 16 / 255), location: 1),
     ], startPoint: .top, endPoint: .bottom)
 }
 

@@ -1,18 +1,24 @@
 name: Build Cavey
 
-# Three independent jobs that run at the same time:
+# Four independent jobs that run at the same time:
 #   logic    core Swift tests and database tests (Linux, about a minute)
 #   ipa      the unsigned iPhone app
 #   screens  simulator screenshots and a recording of the opening animation
+#   touch    taps, types and slides through the app in the simulator
 
 on:
   push:
     branches: [main]
     paths-ignore: ["**.md"]
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Which Macs to use, for when one kind has a long queue
+        type: choice
+        options: [macos-26-intel, macos-26, macos-15]
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ inputs.mac || 'macos-26-intel' }}
   cancel-in-progress: true
 
 permissions:
@@ -37,19 +43,12 @@ jobs:
           exit $(( CORE || DBS ))
 
   ipa:
-    runs-on: macos-26-intel
+    runs-on: ${{ inputs.mac || 'macos-26-intel' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - name: Use Xcode 26 (Liquid Glass)
-        run: |
-          XC=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
-          sudo xcode-select -s "$XC/Contents/Developer"
-          xcodebuild -version
-      - name: Generate Xcode project
-        run: |
-          brew install --quiet xcodegen
-          xcodegen generate
+      - name: Set up Xcode
+        run: bash .github/setup-mac.sh
       - name: Archive (unsigned)
         run: |
           xcodebuild archive \
@@ -71,31 +70,18 @@ jobs:
           retention-days: 30
 
   screens:
-    runs-on: macos-26-intel
+    runs-on: ${{ inputs.mac || 'macos-26-intel' }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
-      - name: Use Xcode 26 (Liquid Glass)
+      - name: Set up Xcode and boot an iPhone
+        run: bash .github/setup-mac.sh sim
+      - name: Build
         run: |
-          XC=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
-          sudo xcode-select -s "$XC/Contents/Developer"
-          xcodebuild -version
-      - name: Boot the simulator while the app builds
-        run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          d = json.load(sys.stdin)["devices"]
-          c = sorted([(rt, x) for rt, xs in d.items() if "iOS" in rt for x in xs if x["name"].startswith("iPhone")], key=lambda t: t[0])
-          pro = [x for _, x in c if "Pro" in x["name"] and "Max" not in x["name"]]
-          print((pro or [x for _, x in c])[-1]["udid"])
-          ')
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"
-          brew install --quiet xcodegen
-          xcodegen generate
           xcodebuild build -project Cavey.xcodeproj -scheme Cavey -configuration Debug \
             -destination "id=$UDID" -derivedDataPath build/sim -quiet
-          xcrun simctl bootstatus "$UDID" -b
+      - name: Wait for the iPhone
+        run: xcrun simctl bootstatus "$UDID" -b
       - name: Screenshots and opening animation
         run: |
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
@@ -113,6 +99,7 @@ jobs:
           xcrun simctl launch "$UDID" app.cavey.lounge -demo intro
           sleep 6
           kill -INT $REC; wait $REC || true
+          for f in shots/*.png; do sips -s format jpeg -s formatOptions 85 "$f" --out "${f%.png}.jpg" > /dev/null && rm "$f"; done
           ls -lh shots
       - uses: actions/upload-artifact@v5
         if: always()
@@ -120,3 +107,23 @@ jobs:
           name: screens
           path: shots
           retention-days: 14
+
+  touch:
+    runs-on: ${{ inputs.mac || 'macos-26-intel' }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up Xcode and boot an iPhone
+        run: bash .github/setup-mac.sh sim
+      - name: Touch tests
+        run: |
+          set -o pipefail
+          xcodebuild test -project Cavey.xcodeproj -scheme Cavey -destination "id=$UDID" \
+            -derivedDataPath build/touch -resultBundlePath build/touch.xcresult -parallel-testing-enabled NO 2>&1 \
+            | grep -E "error:|Test Case|Executed|\*\* TEST|XCTAssert"
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: touch-failure
+          path: build/touch.xcresult
+          retention-days: 5

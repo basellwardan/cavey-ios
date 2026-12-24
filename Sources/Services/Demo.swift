@@ -20,16 +20,16 @@ actor DemoAPI: CaveyAPI {
     private var nextID = 100
 
     init(screen: String) {
-        func member(_ name: String, _ phone: String, admin: Bool = false,
+        func member(_ name: String, _ phone: String?, email: String? = nil, admin: Bool = false,
                     study: (Int, Int, Bool), gaming: (Int, Int, Bool)) -> Member {
-            Member(id: UUID(), phone: phone, fullName: name, isAdmin: admin, plans: [
+            Member(id: UUID(), phone: phone, email: email, fullName: name, isAdmin: admin, plans: [
                 Plan(kind: .study, totalSeconds: study.0 * 60, remainingSeconds: study.1 * 60, running: study.2),
                 Plan(kind: .gaming, totalSeconds: gaming.0 * 60, remainingSeconds: gaming.1 * 60, running: gaming.2),
             ])
         }
         people = [
             member("Demo Member", "963900000001", study: (600, 384, true), gaming: (120, 25, false)),
-            member("Demo Desk", "963900000002", admin: true, study: (0, 0, false), gaming: (0, 0, false)),
+            member("Demo Desk", nil, email: "desk@example.com", admin: true, study: (0, 0, false), gaming: (0, 0, false)),
             member("Sample Student", "963900000003", study: (300, 210, false), gaming: (180, 96, true)),
             member("Test Player", "963900000004", study: (0, 0, false), gaming: (300, 300, false)),
             member("Example Guest", "963900000005", study: (60, 12, false), gaming: (0, 0, false)),
@@ -49,7 +49,7 @@ actor DemoAPI: CaveyAPI {
 
     func hasSession() -> Bool { signedInAs != nil }
     func signIn(_ login: Login, password: String) throws {
-        guard let i = people.firstIndex(where: { $0.phone.map { Login.phone($0) } == login }) else { throw CaveyError.wrongCredentials }
+        guard let i = people.firstIndex(where: { ($0.phone.map { Login.phone($0) } ?? $0.email.map { Login.email($0) }) == login }) else { throw CaveyError.wrongCredentials }
         signedInAs = i
     }
     func signOut() { signedInAs = nil }

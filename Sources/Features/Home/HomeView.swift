@@ -81,6 +81,7 @@ struct HomeView: View {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.secondary)
+                        .scaleEffect(x: -1)
                 }
                 Text("What should we add or fix?")
                     .font(.system(size: 15))
@@ -95,10 +96,10 @@ struct HomeView: View {
                     .background(Theme.cream.opacity(0.14), in: .capsule)
             }
             .padding(18)
-            .contentShape(.rect(cornerRadius: 26))
+            .contentShape(.rect(cornerRadius: 14))
         }
         .buttonStyle(.plain)
-        .glassEffect(.clear.tint(Theme.ink.opacity(0.30)).interactive(), in: .rect(cornerRadius: 26))
+        .glassEffect(.clear.tint(Theme.ink.opacity(0.30)).interactive(), in: .rect(cornerRadius: 14))
         .matchedTransitionSource(id: "suggestion", in: zoom)
     }
 }
